@@ -1,0 +1,77 @@
+name: payments_risk_analytics
+version: 1.0.0
+config-version: 2
+
+profile: payments_risk_analytics
+
+model-paths: ["models"]
+analysis-paths: ["analyses"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+macro-paths: ["macros"]
+snapshot-paths: ["snapshots"]
+
+target-path: target
+clean-targets: [target, dbt_packages]
+
+vars:
+  high_value_threshold: 200000
+  origin_velocity_threshold: 3
+  destination_fan_in_threshold: 5
+  rapid_outflow_ratio: 0.8
+  dbt_project_evaluator:
+    model_types: [staging, intermediate, dimensions, facts, marts]
+    staging_folder_name: staging
+    staging_prefixes: [stg_]
+    intermediate_folder_name: intermediate
+    intermediate_prefixes: [int_]
+    dimensions_folder_name: dimensions
+    dimensions_prefixes: [dim_]
+    facts_folder_name: facts
+    facts_prefixes: [fct_]
+    marts_folder_name: marts
+    marts_prefixes: [mart_]
+
+models:
+  +persist_docs:
+    relation: true
+    columns: true
+  payments_risk_analytics:
+    staging:
+      +schema: silver
+      +materialized: view
+      +group: risk_analytics
+      +access: private
+    intermediate:
+      +schema: silver
+      +materialized: view
+      +group: risk_analytics
+      +access: private
+    dimensions:
+      +schema: gold
+      +materialized: table
+      +group: risk_analytics
+      +access: protected
+    facts:
+      +schema: gold
+      +materialized: table
+      +group: risk_analytics
+      +access: protected
+    marts:
+      +schema: gold
+      +materialized: table
+      +group: risk_analytics
+      +access: public
+  dbt_project_evaluator:
+    +enabled: "{{ var('enable_dbt_project_evaluator', false) }}"
+
+seeds:
+  payments_risk_analytics:
+    +schema: reference
+    +quote_columns: false
+  dbt_project_evaluator:
+    +enabled: "{{ var('enable_dbt_project_evaluator', false) }}"
+
+snapshots:
+  payments_risk_analytics:
+    +target_schema: snapshots

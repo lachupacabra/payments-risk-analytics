@@ -1,0 +1,4 @@
+risk_tier,min_score,max_score
+low,0,29
+medium,30,59
+high,60,100

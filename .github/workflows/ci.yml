@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Install locked environment
+        run: uv sync --locked
+      - name: Python static checks
+        run: |
+          uv run ruff format --check .
+          uv run ruff check .
+          uv run mypy src
+      - name: Python tests
+        run: uv run pytest
+      - name: Complete offline analytics pipeline
+        run: uv run risk-pipeline run --mode demo --full-refresh
+      - name: Source freshness
+        run: uv run dbt source freshness --project-dir dbt --profiles-dir dbt
+      - name: dbt project governance audit
+        run: >-
+          uv run dbt build --project-dir dbt --profiles-dir dbt
+          --vars '{enable_dbt_project_evaluator: true}'
+          --select package:dbt_project_evaluator
+      - name: Upload dbt and health artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dbt-artifacts
+          path: |
+            dbt/target
+            data/reports

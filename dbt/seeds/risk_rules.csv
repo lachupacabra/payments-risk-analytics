@@ -1,0 +1,5 @@
+rule_code,rule_name,weight,threshold_value,severity,description
+HIGH_VALUE_TRANSFER,High-value transfer,40,200000,high,Transfer or cash-out amount is at least 200000
+ORIGIN_HOURLY_VELOCITY,Origin hourly velocity,25,3,medium,Origin customer initiates at least three transactions in one hour
+DESTINATION_6H_FAN_IN,Destination six-hour fan-in,20,5,medium,Destination receives funds from at least five origins in six hours
+RAPID_OUTFLOW,Rapid outflow after inbound,35,0.8,high,Customer sends at least 80 percent of a recent inbound amount within two hours

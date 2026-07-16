@@ -1,0 +1,43 @@
+version: 2
+
+models:
+  - name: stg_ingestion_manifest
+    description: Latest source-version, checksum, volume, partition, and freshness evidence.
+    columns:
+      - name: source_sha256
+        description: SHA-256 digest of the validated source CSV.
+        data_tests: [not_null, unique]
+      - name: ingested_at
+        description: UTC publication timestamp used for the source SLA.
+        data_tests: [not_null]
+  - name: stg_transactions
+    description: >-
+      Contracted PaySim events with normalized types and irreversible salted customer hashes.
+      Balance fields are retained only for source audit and never enter risk features.
+    config:
+      tags: [silver, pii_boundary]
+    columns:
+      - name: transaction_id
+        description: Stable event key derived during ingestion.
+        data_tests: [not_null, unique]
+      - name: event_ts
+        data_tests: [not_null]
+      - name: transaction_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [CASH_IN, CASH_OUT, DEBIT, PAYMENT, TRANSFER]
+      - name: amount
+        data_tests:
+          - not_null
+          - dbt_utils.expression_is_true:
+              arguments:
+                expression: ">= 0"
+      - name: origin_customer_key
+        data_tests: [not_null]
+        meta:
+          classification: pseudonymous_identifier
+      - name: destination_customer_key
+        data_tests: [not_null]
+        meta:
+          classification: pseudonymous_identifier

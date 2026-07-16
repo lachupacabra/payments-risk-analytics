@@ -1,0 +1,7 @@
+version: 2
+
+groups:
+  - name: risk_analytics
+    owner:
+      name: Dennis Anand
+      email: lachupacabra@users.noreply.github.com

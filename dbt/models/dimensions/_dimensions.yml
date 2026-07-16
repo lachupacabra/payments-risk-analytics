@@ -1,0 +1,44 @@
+version: 2
+
+models:
+  - name: dim_date
+    description: Calendar dimension spanning the synthetic PaySim event window.
+    columns:
+      - name: date_day
+        data_tests: [not_null, unique]
+  - name: dim_transaction_type
+    description: Governed transaction-type definitions loaded from a seed.
+    columns:
+      - name: transaction_type
+        data_tests: [not_null, unique]
+  - name: dim_risk_rule
+    description: Version-controlled risk control catalog and weights.
+    columns:
+      - name: rule_code
+        data_tests: [not_null, unique]
+  - name: dim_customer
+    description: Type-1 customer dimension containing only pseudonymous identifiers.
+    columns:
+      - name: customer_key
+        data_tests: [not_null, unique]
+        meta:
+          classification: pseudonymous_identifier
+      - name: customer_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [consumer, merchant]
+  - name: dim_customer_risk_history
+    description: SCD2 history of customer risk-tier and alert-profile changes.
+    columns:
+      - name: customer_risk_history_key
+        data_tests: [not_null, unique]
+      - name: customer_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customer')
+                field: customer_key
+              config:
+                where: is_current

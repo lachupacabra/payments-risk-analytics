@@ -1,0 +1,6 @@
+transaction_type,transaction_type_name,is_money_movement,is_merchant_payment
+CASH_IN,Cash in,true,false
+CASH_OUT,Cash out,true,false
+DEBIT,Debit,true,false
+PAYMENT,Payment,true,true
+TRANSFER,Transfer,true,false

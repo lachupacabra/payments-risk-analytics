@@ -1,0 +1,16 @@
+payments_risk_analytics:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: "{{ env_var('RISK_WAREHOUSE_PATH', 'data/warehouse/risk.duckdb') }}"
+      schema: main
+      threads: 4
+      settings:
+        memory_limit: "8GB"
+        preserve_insertion_order: false
+    ci:
+      type: duckdb
+      path: "{{ env_var('RISK_WAREHOUSE_PATH', 'data/warehouse/risk.duckdb') }}"
+      schema: main
+      threads: 2

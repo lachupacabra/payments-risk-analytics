@@ -1,0 +1,50 @@
+version: 2
+
+sources:
+  - name: bronze
+    description: >-
+      Immutable, date-partitioned PaySim transaction records published by the Python ingestion layer.
+      Raw customer identifiers are confined to this source.
+    schema: bronze
+    loader: payments_risk.ingestion
+    meta:
+      owner: risk_analytics
+      contains_synthetic_identifiers: true
+    tables:
+      - name: transactions
+        description: One source event per PaySim transaction.
+        loaded_at_field: ingested_at
+        freshness:
+          warn_after: {count: 2, period: day}
+          error_after: {count: 7, period: day}
+        columns:
+          - name: transaction_id
+            data_tests: [not_null, unique]
+          - name: origin_customer_id
+            meta:
+              classification: sensitive_identifier
+          - name: destination_customer_id
+            meta:
+              classification: sensitive_identifier
+          - name: amount
+            data_tests:
+              - not_null
+              - dbt_utils.expression_is_true:
+                  arguments:
+                    expression: ">= 0"
+          - name: transaction_type
+            data_tests:
+              - accepted_values:
+                  arguments:
+                    values: [CASH_IN, CASH_OUT, DEBIT, PAYMENT, TRANSFER]
+      - name: ingestion_manifest
+        description: Latest successful bronze ingestion, used for freshness and SLA checks.
+        loaded_at_field: ingested_at
+        freshness:
+          warn_after: {count: 2, period: day}
+          error_after: {count: 7, period: day}
+        columns:
+          - name: source_sha256
+            data_tests: [not_null]
+          - name: bronze_rows
+            data_tests: [not_null]

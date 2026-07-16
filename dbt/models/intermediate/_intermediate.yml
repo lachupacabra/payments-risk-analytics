@@ -1,0 +1,88 @@
+version: 2
+
+models:
+  - name: int_customer_events
+    description: Role-playing customer events at transaction-customer grain.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [transaction_id, customer_key, direction]
+    columns:
+      - {name: transaction_id, data_tests: [not_null]}
+      - {name: customer_key, data_tests: [not_null]}
+      - name: direction
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [inbound, outbound]
+  - name: int_customer_event_features
+    description: Prior two-hour inbound context at transaction-customer-direction grain.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [transaction_id, customer_key, direction]
+  - name: int_destination_activity
+    description: Transactions enriched with trailing six-hour distinct-origin fan-in.
+    columns:
+      - {name: transaction_id, data_tests: [not_null, unique]}
+  - name: int_transactions_enriched
+    description: Incrementally merged transactions with point-in-time velocity and flow features.
+    columns:
+      - name: transaction_id
+        data_tests:
+          - not_null
+          - unique
+  - name: int_risk_signals
+    description: Every transaction evaluated against every transparent risk rule.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [transaction_id, rule_code]
+    columns:
+      - name: rule_code
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('risk_rules')
+                field: rule_code
+
+unit_tests:
+  - name: all_four_rules_trigger_at_their_boundaries
+    description: Each transparent control fires at its documented boundary.
+    model: int_risk_signals
+    given:
+      - input: ref('int_transactions_enriched')
+        rows:
+          - {transaction_id: boundary_txn, transaction_type: TRANSFER, amount: 200000, origin_hourly_transaction_count: 3, destination_6h_distinct_origins: 5, recent_inbound_amount: 250000}
+      - input: ref('risk_rules')
+        rows:
+          - {rule_code: HIGH_VALUE_TRANSFER, weight: 40, threshold_value: 200000}
+          - {rule_code: ORIGIN_HOURLY_VELOCITY, weight: 25, threshold_value: 3}
+          - {rule_code: DESTINATION_6H_FAN_IN, weight: 20, threshold_value: 5}
+          - {rule_code: RAPID_OUTFLOW, weight: 35, threshold_value: 0.8}
+    expect:
+      rows:
+        - {transaction_id: boundary_txn, rule_code: HIGH_VALUE_TRANSFER, weight: 40, is_triggered: true, risk_points: 40}
+        - {transaction_id: boundary_txn, rule_code: ORIGIN_HOURLY_VELOCITY, weight: 25, is_triggered: true, risk_points: 25}
+        - {transaction_id: boundary_txn, rule_code: DESTINATION_6H_FAN_IN, weight: 20, is_triggered: true, risk_points: 20}
+        - {transaction_id: boundary_txn, rule_code: RAPID_OUTFLOW, weight: 35, is_triggered: true, risk_points: 35}
+
+  - name: rules_do_not_trigger_below_boundaries
+    model: int_risk_signals
+    given:
+      - input: ref('int_transactions_enriched')
+        rows:
+          - {transaction_id: normal_txn, transaction_type: PAYMENT, amount: 199999, origin_hourly_transaction_count: 2, destination_6h_distinct_origins: 4, recent_inbound_amount: 300000}
+      - input: ref('risk_rules')
+        rows:
+          - {rule_code: HIGH_VALUE_TRANSFER, weight: 40, threshold_value: 200000}
+          - {rule_code: ORIGIN_HOURLY_VELOCITY, weight: 25, threshold_value: 3}
+          - {rule_code: DESTINATION_6H_FAN_IN, weight: 20, threshold_value: 5}
+          - {rule_code: RAPID_OUTFLOW, weight: 35, threshold_value: 0.8}
+    expect:
+      rows:
+        - {transaction_id: normal_txn, rule_code: HIGH_VALUE_TRANSFER, weight: 40, is_triggered: false, risk_points: 0}
+        - {transaction_id: normal_txn, rule_code: ORIGIN_HOURLY_VELOCITY, weight: 25, is_triggered: false, risk_points: 0}
+        - {transaction_id: normal_txn, rule_code: DESTINATION_6H_FAN_IN, weight: 20, is_triggered: false, risk_points: 0}
+        - {transaction_id: normal_txn, rule_code: RAPID_OUTFLOW, weight: 35, is_triggered: false, risk_points: 0}

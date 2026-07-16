@@ -1,0 +1,162 @@
+version: 2
+
+models:
+  - name: mart_daily_risk_performance
+    description: Governed daily risk KPI mart used by the operations dashboard.
+    columns:
+      - name: event_date
+        description: UTC event date and declared grain of the mart.
+        data_type: date
+        data_tests: [not_null, unique]
+      - {name: transaction_count, description: Total transactions, data_type: bigint}
+      - {name: gross_payment_volume, description: Total transaction amount, data_type: double}
+      - {name: fraud_transaction_count, description: Labeled fraud transactions, data_type: bigint}
+      - {name: fraud_loss, description: Total labeled fraud amount, data_type: double}
+      - {name: alert_transaction_count, description: Distinct transactions triggering at least one rule, data_type: bigint}
+      - {name: true_positive_count, description: Fraud transactions that triggered an alert, data_type: bigint}
+      - {name: false_positive_count, description: Non-fraud transactions that triggered an alert, data_type: bigint}
+      - {name: false_negative_count, description: Fraud transactions that did not trigger an alert, data_type: bigint}
+      - {name: detected_fraud_loss, description: Fraud amount associated with alerted transactions, data_type: double}
+      - {name: fraud_rate, description: Fraud transactions divided by all transactions, data_type: double}
+      - {name: alert_rate, description: Alerted transactions divided by all transactions, data_type: double}
+      - {name: precision, description: True positives divided by alerted transactions, data_type: double}
+      - {name: recall, description: True positives divided by fraud transactions, data_type: double}
+      - {name: false_positive_rate, description: False positives divided by non-fraud transactions, data_type: double}
+  - name: mart_daily_rule_performance
+    description: Daily precision and false-positive metrics at risk-rule grain.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [alert_date, rule_code]
+    columns:
+      - {name: alert_date, description: UTC alert date, data_type: date}
+      - {name: rule_code, description: Governed transparent-control identifier, data_type: varchar}
+      - {name: alert_count, description: Rule alerts generated, data_type: bigint}
+      - {name: true_positive_count, description: Rule alerts on labeled fraud, data_type: bigint}
+      - {name: false_positive_count, description: Rule alerts on non-fraud events, data_type: bigint}
+      - {name: precision, description: Rule true positives divided by rule alerts, data_type: double}
+  - name: mart_customer_risk_profile
+    description: Current operational customer profile and risk tier; snapshotted for SCD2 history.
+    columns:
+      - name: customer_key
+        description: Salted pseudonymous customer key and declared grain.
+        data_type: varchar
+        data_tests: [not_null, unique]
+      - {name: customer_type, description: Consumer or merchant classification, data_type: varchar}
+      - {name: transaction_count, description: Distinct transactions involving the customer, data_type: bigint}
+      - {name: customer_exposure, description: Total amount across customer event roles, data_type: double}
+      - {name: fraud_transaction_count, description: Labeled fraud transactions involving the customer, data_type: bigint}
+      - {name: alert_transaction_count, description: Alerted transactions involving the customer, data_type: bigint}
+      - {name: max_transaction_risk_score, description: Maximum transaction risk score observed, data_type: integer}
+      - {name: risk_tier, description: Low medium or high tier derived from the maximum score, data_type: varchar}
+      - {name: profile_updated_at, description: Latest event timestamp included in the profile, data_type: timestamp}
+  - name: mart_pipeline_source_health
+    description: Current source reconciliation and freshness status for operators and the dashboard.
+    columns:
+      - {name: mode, description: Demo or full execution mode, data_type: varchar}
+      - {name: dataset_handle, description: Versioned source dataset identifier, data_type: varchar}
+      - name: source_sha256
+        description: SHA-256 digest of the source file represented by this health row.
+        data_type: varchar
+        data_tests: [not_null, unique]
+      - {name: source_rows, description: Validated rows in the source CSV, data_type: bigint}
+      - {name: bronze_rows, description: Rows published into bronze, data_type: bigint}
+      - {name: partition_count, description: Date partitions published into bronze, data_type: integer}
+      - {name: ingested_at, description: UTC source publication timestamp, data_type: timestamp}
+      - {name: source_age_hours, description: Whole hours elapsed since publication, data_type: integer}
+      - name: source_status
+        description: Healthy, warning, or error state derived from reconciliation and freshness SLAs.
+        data_type: varchar
+        data_tests:
+          - accepted_values:
+              arguments: {values: [healthy, warning, error]}
+  - name: mart_ml_features
+    description: >-
+      Point-in-time transaction feature set. It deliberately excludes PaySim fraud labels and all
+      four account-balance columns to prevent outcome and cancellation leakage.
+    config:
+      tags: [ml_ready, no_label_leakage]
+    constraints:
+      - type: primary_key
+        columns: [transaction_id]
+    columns:
+      - name: transaction_id
+        description: Stable transaction key joining features to separately governed outcome labels.
+        data_type: varchar
+        data_tests: [not_null, unique]
+      - name: feature_ts
+        description: Event timestamp at which every feature was available.
+        data_type: timestamp
+        data_tests: [not_null]
+      - name: origin_customer_key
+        description: Salted pseudonymous key for the transaction origin.
+        data_type: varchar
+        data_tests: [not_null]
+      - name: destination_customer_key
+        description: Salted pseudonymous key for the transaction destination.
+        data_type: varchar
+        data_tests: [not_null]
+      - name: transaction_type
+        description: Governed payment-event category.
+        data_type: varchar
+        data_tests: [not_null]
+      - name: amount
+        description: Transaction amount available at event time.
+        data_type: double
+        data_tests: [not_null]
+      - name: origin_hourly_transaction_count
+        description: Origin transaction count in the current event hour.
+        data_type: integer
+        data_tests: [not_null]
+      - name: destination_6h_distinct_origins
+        description: Distinct origins funding the destination during the trailing six hours.
+        data_type: integer
+        data_tests: [not_null]
+      - name: recent_inbound_amount
+        description: Largest inbound amount observed for the origin in the prior two hours.
+        data_type: double
+        data_tests: [not_null]
+      - name: rapid_outflow_ratio
+        description: Current amount divided by recent inbound amount; zero when no inbound exists.
+        data_type: double
+        data_tests: [not_null]
+      - name: high_value_transfer_flag
+        description: Whether the high-value transfer rule fired.
+        data_type: boolean
+        data_tests: [not_null]
+      - name: origin_velocity_flag
+        description: Whether the hourly origin-velocity rule fired.
+        data_type: boolean
+        data_tests: [not_null]
+      - name: destination_fan_in_flag
+        description: Whether the six-hour destination fan-in rule fired.
+        data_type: boolean
+        data_tests: [not_null]
+      - name: rapid_outflow_flag
+        description: Whether the rapid outflow after inbound rule fired.
+        data_type: boolean
+        data_tests: [not_null]
+
+exposures:
+  - name: risk_operations_dashboard
+    type: dashboard
+    maturity: high
+    url: https://github.com/lachupacabra/payments-risk-analytics
+    description: Streamlit dashboard for fraud, alert, customer, and pipeline-health analytics.
+    depends_on:
+      - ref('mart_daily_risk_performance')
+      - ref('mart_daily_rule_performance')
+      - ref('mart_customer_risk_profile')
+      - ref('mart_pipeline_source_health')
+    owner:
+      name: Dennis Anand
+      email: lachupacabra@users.noreply.github.com
+  - name: fraud_model_feature_contract
+    type: ml
+    maturity: medium
+    description: Point-in-time-safe feature interface for a downstream fraud classifier.
+    depends_on:
+      - ref('mart_ml_features')
+    owner:
+      name: Dennis Anand
+      email: lachupacabra@users.noreply.github.com
